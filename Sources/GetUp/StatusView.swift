@@ -2,6 +2,7 @@ import SwiftUI
 
 struct StatusView: View {
     @ObservedObject var timerState = TimerState.shared
+    @ObservedObject var settings = SettingsManager.shared
     @State private var timeRemaining: TimeInterval = 0
     @State private var progress: Double = 0
     
@@ -14,9 +15,15 @@ struct StatusView: View {
     
     var body: some View {
         VStack(spacing: 12) {
-            Text(timeRemaining > 0 ? "Next Stretch In" : "Time to Get Up!")
-                .font(.system(size: 14, weight: .medium))
-                .foregroundColor(timeRemaining > 0 ? .secondary : .red)
+            if settings.isGetUpEnabled {
+                Text(timeRemaining > 0 ? "Next Stretch In" : "Time to Get Up!")
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundColor(timeRemaining > 0 ? .secondary : .red)
+            } else {
+                Text("Get Up reminders off")
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundColor(.secondary)
+            }
             
             ZStack {
                 Circle()
@@ -31,20 +38,26 @@ struct StatusView: View {
                     .rotationEffect(Angle(degrees: 270.0))
                     .animation(.linear, value: progress)
                 
-                if timeRemaining > 0 {
-                    Text(formatTime(timeRemaining))
-                        .font(.system(size: 24, weight: .bold, design: .monospaced))
-                } else {
-                    Button(action: onReset) {
-                        Text("Reset")
-                            .font(.system(size: 16, weight: .bold))
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 8)
-                            .background(Color.red)
-                            .foregroundColor(.white)
-                            .cornerRadius(8)
+                if settings.isGetUpEnabled {
+                    if timeRemaining > 0 {
+                        Text(formatTime(timeRemaining))
+                            .font(.system(size: 24, weight: .bold, design: .monospaced))
+                    } else {
+                        Button(action: onReset) {
+                            Text("Reset")
+                                .font(.system(size: 16, weight: .bold))
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 8)
+                                .background(Color.red)
+                                .foregroundColor(.white)
+                                .cornerRadius(8)
+                        }
+                        .buttonStyle(PlainButtonStyle())
                     }
-                    .buttonStyle(PlainButtonStyle())
+                } else {
+                    Text("—")
+                        .font(.system(size: 24, weight: .bold, design: .monospaced))
+                        .foregroundColor(.secondary)
                 }
             }
             .frame(width: 100, height: 100)
@@ -57,11 +70,13 @@ struct StatusView: View {
                     Label("Settings", systemImage: "gear")
                         .frame(maxWidth: .infinity)
                 }
+                .buttonStyle(.bordered)
                 
                 Button(action: onQuit) {
                     Label("Quit", systemImage: "power")
                         .frame(maxWidth: .infinity)
                 }
+                .buttonStyle(.bordered)
             }
         }
         .padding(16)
@@ -75,7 +90,7 @@ struct StatusView: View {
     }
     
     func updateTimer() {
-        guard let target = timerState.nextNotificationDate else {
+        guard settings.isGetUpEnabled, let target = timerState.getUpNextNotificationDate else {
             timeRemaining = 0
             progress = 0
             return
@@ -86,7 +101,7 @@ struct StatusView: View {
         
         if remaining > 0 {
             timeRemaining = remaining
-            let total = timerState.totalInterval
+            let total = timerState.getUpTotalInterval
             progress = (total - remaining) / total
         } else {
             timeRemaining = 0

@@ -8,24 +8,71 @@ class SettingsManager: ObservableObject {
     // Keys
     private let kInitialInterval = "initialInterval"
     private let kSnoozeInterval = "snoozeInterval"
+    private let kReminderMode = "reminderMode" // legacy (v1.1)
+    private let kEnableGetUp = "enableGetUp"
+    private let kEnableTwenty = "enableTwentyTwentyTwenty"
     
     // Default values (in minutes)
     private let defaultInitial: Double = 30
     private let defaultSnooze: Double = 15
+
+    private enum LegacyReminderMode: String {
+        case custom
+        case twentyTwentyTwenty
+    }
     
     var initialIntervalMinutes: Double {
         get { defaults.double(forKey: kInitialInterval) == 0 ? defaultInitial : defaults.double(forKey: kInitialInterval) }
-        set { defaults.set(newValue, forKey: kInitialInterval) }
+        set {
+            defaults.set(newValue, forKey: kInitialInterval)
+            objectWillChange.send()
+        }
     }
     
     var snoozeIntervalMinutes: Double {
         get { defaults.double(forKey: kSnoozeInterval) == 0 ? defaultSnooze : defaults.double(forKey: kSnoozeInterval) }
-        set { defaults.set(newValue, forKey: kSnoozeInterval) }
+        set {
+            defaults.set(newValue, forKey: kSnoozeInterval)
+            objectWillChange.send()
+        }
+    }
+
+    var isGetUpEnabled: Bool {
+        get {
+            if defaults.object(forKey: kEnableGetUp) == nil {
+                return true
+            }
+            return defaults.bool(forKey: kEnableGetUp)
+        }
+        set {
+            defaults.set(newValue, forKey: kEnableGetUp)
+            objectWillChange.send()
+        }
+    }
+
+    var isTwentyTwentyTwentyEnabled: Bool {
+        get {
+            if defaults.object(forKey: kEnableTwenty) == nil {
+                // Migration: if legacy mode was 20-20-20, enable it.
+                if let raw = defaults.string(forKey: kReminderMode),
+                   LegacyReminderMode(rawValue: raw) == .twentyTwentyTwenty {
+                    return true
+                }
+                return false
+            }
+            return defaults.bool(forKey: kEnableTwenty)
+        }
+        set {
+            defaults.set(newValue, forKey: kEnableTwenty)
+            objectWillChange.send()
+        }
     }
     
     // Helpers for seconds (used by the timer)
     var initialIntervalSeconds: TimeInterval { initialIntervalMinutes * 60 }
     var snoozeIntervalSeconds: TimeInterval { snoozeIntervalMinutes * 60 }
+
+    var twentyTwentyTwentyIntervalSeconds: TimeInterval { 20 * 60 }
     
     // Start at Login Logic
     var startAtLogin: Bool {

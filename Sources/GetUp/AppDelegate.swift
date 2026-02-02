@@ -9,7 +9,14 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
     var alertWindow: NSWindow?
     var menuBarTimer: Timer?
     var isAlertVisible = false
+    var currentAlertKind: ReminderKind?
+    var pendingAlerts: [ReminderKind] = []
     let center = UNUserNotificationCenter.current()
+
+    enum ReminderKind: Equatable {
+        case getUp
+        case twentyTwentyTwenty
+    }
     
     override init() {
         super.init()
@@ -17,6 +24,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
     }
     
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // LSUIElement apps can be eligible for automatic termination when no windows are open.
+        // This app must keep running to show menu bar timers and alerts.
+        ProcessInfo.processInfo.disableAutomaticTermination("GetUp reminders running")
+
         // Setup Menu Bar
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         if let button = statusItem.button {
@@ -38,17 +49,14 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
         // Observe system wake to handle timer state
         NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(didWake), name: NSWorkspace.didWakeNotification, object: nil)
     }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        ProcessInfo.processInfo.enableAutomaticTermination("GetUp reminders running")
+    }
     
     @objc func didWake(_ notification: Notification) {
         print("System woke up. Checking timer state...")
-        if let target = TimerState.shared.nextNotificationDate {
-            let remaining = target.timeIntervalSinceNow
-            // If timer has expired (negative remaining), we want to show the alert immediately
-            // instead of silently restarting. The updateMenuBarTitle() function handles the
-            // logic for expired timers (shows "GET UP!" and triggers alert).
-            print("Timer check on wake. Remaining: \(remaining)")
-            updateMenuBarTitle()
-        }
+        updateMenuBarTitle()
     }
     
     func startMenuBarTimer() {
@@ -60,9 +68,15 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
     }
     
     func updateMenuBarTitle() {
-        guard let button = statusItem.button,
-              let target = TimerState.shared.nextNotificationDate else {
-            statusItem.button?.title = ""
+        guard let button = statusItem.button else {
+            return
+        }
+
+        checkAndTriggerAlertsIfNeeded()
+
+        let settings = SettingsManager.shared
+        guard settings.isGetUpEnabled, let target = TimerState.shared.getUpNextNotificationDate else {
+            button.title = ""
             return
         }
         
@@ -73,28 +87,75 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
             button.title = String(format: " %02d:%02d", minutes, seconds)
         } else {
             button.title = " GET UP!"
-            // Trigger Alert Window if not already shown
-            if !isAlertVisible {
-                showAlert(isSnooze: false) // Default to regular alert
+            showAlert(kind: .getUp, isSnooze: false)
+        }
+    }
+
+    func checkAndTriggerAlertsIfNeeded() {
+        let settings = SettingsManager.shared
+
+        if settings.isGetUpEnabled, let getUpTarget = TimerState.shared.getUpNextNotificationDate {
+            if getUpTarget.timeIntervalSinceNow <= 0 {
+                showAlert(kind: .getUp, isSnooze: false)
+            }
+        }
+
+        if settings.isTwentyTwentyTwentyEnabled, let twentyTarget = TimerState.shared.twentyNextNotificationDate {
+            if twentyTarget.timeIntervalSinceNow <= 0 {
+                showAlert(kind: .twentyTwentyTwenty, isSnooze: false)
             }
         }
     }
-    
-    func showAlert(isSnooze: Bool) {
+
+    func enqueueAlert(_ kind: ReminderKind) {
+        if kind == currentAlertKind { return }
+        if pendingAlerts.contains(kind) { return }
+        pendingAlerts.append(kind)
+    }
+
+    func showAlert(kind: ReminderKind, isSnooze: Bool) {
+        // If the Settings window is open, defer alerts so we don't cover it with a floating window.
+        if settingsWindow?.isVisible == true {
+            enqueueAlert(kind)
+            return
+        }
+
+        if isAlertVisible {
+            enqueueAlert(kind)
+            return
+        }
+
         isAlertVisible = true
+        currentAlertKind = kind
         
         // Play Sound
         NSSound(named: "Glass")?.play()
         
         // Create Window
         if alertWindow == nil {
+            let settings = SettingsManager.shared
+            let title: String
+            let message: String
+            let isSnoozeAvailable: Bool
+            switch kind {
+            case .getUp:
+                title = "GET UP!"
+                message = "Time to stand up and stretch."
+                isSnoozeAvailable = !isSnooze
+            case .twentyTwentyTwenty:
+                title = "20-20-20"
+                message = "Look at something ~20 feet away for 20 seconds."
+                isSnoozeAvailable = false
+            }
+
             let alertView = AlertView(
                 onSnooze: { [weak self] in
+                    guard kind == .getUp else { return }
                     // Perform on next run loop to allow button animation to complete
                     DispatchQueue.main.async {
                         self?.closeAlert()
                         print("Snoozing...")
-                        self?.scheduleNotification(interval: SettingsManager.shared.snoozeIntervalSeconds, isSnooze: true)
+                        self?.scheduleReminder(kind: .getUp, interval: SettingsManager.shared.snoozeIntervalSeconds, isSnooze: true)
                     }
                 },
                 onOK: { [weak self] in
@@ -102,10 +163,18 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
                     DispatchQueue.main.async {
                         self?.closeAlert()
                         print("Acknowledged. Resetting timer.")
-                        self?.scheduleNotification(interval: SettingsManager.shared.initialIntervalSeconds, isSnooze: false)
+                        switch kind {
+                        case .getUp:
+                            self?.scheduleReminder(kind: .getUp, interval: SettingsManager.shared.initialIntervalSeconds, isSnooze: false)
+                        case .twentyTwentyTwenty:
+                            self?.scheduleReminder(kind: .twentyTwentyTwenty, interval: SettingsManager.shared.twentyTwentyTwentyIntervalSeconds, isSnooze: false)
+                        }
                     }
                 },
-                isSnoozeAvailable: !isSnooze // If it IS a snooze alert, no snooze button (per original request)
+                isSnoozeAvailable: isSnoozeAvailable,
+                title: title,
+                message: message,
+                snoozeMinutes: Int(settings.snoozeIntervalMinutes)
             )
             
             let window = NSWindow(
@@ -167,11 +236,20 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
         alertWindow?.close()
         alertWindow = nil
         isAlertVisible = false
+        currentAlertKind = nil
+
+        if let next = pendingAlerts.first {
+            pendingAlerts.removeFirst()
+            DispatchQueue.main.async { [weak self] in
+                self?.showAlert(kind: next, isSnooze: false)
+            }
+        }
     }
     
     func setupPopover() {
         let statusView = StatusView(
             onOpenSettings: { [weak self] in
+                print("[DEBUG] Settings button clicked")
                 self?.closePopover(sender: nil)
                 self?.openSettings()
             },
@@ -214,44 +292,51 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
     }
     
     @objc func openSettings() {
-        // Check if settings window exists and is still valid
-        if let existingWindow = settingsWindow, existingWindow.isVisible {
-            // Window already exists and is visible, just bring it to front
+        print("[DEBUG] openSettings called")
+        // Reuse existing Settings window if we have one
+        if let existingWindow = settingsWindow {
+            print("[DEBUG] Reusing settings window")
             existingWindow.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
             return
         }
-        
-        // Close any previous window that was closed by the user
-        if settingsWindow != nil {
-            settingsWindow = nil
-        }
-        
-        let settingsView = SettingsView {
-            // On Save
-            self.settingsWindow?.close()
-            self.settingsWindow = nil
-            self.restartTimer()
-        }
-        
+
+        let settingsView = SettingsView(
+            onApply: { [weak self] in
+                // Auto-apply while editing (debounced)
+                DispatchQueue.main.async {
+                    self?.restartTimer()
+                    self?.updateMenuBarTitle()
+                }
+            },
+            onDone: { [weak self] in
+                // Explicit Save: apply and close the window
+                DispatchQueue.main.async {
+                    self?.restartTimer()
+                    self?.updateMenuBarTitle()
+                    self?.settingsWindow?.orderOut(nil)
+                }
+            }
+        )
+
         let hostingController = NSHostingController(rootView: settingsView)
         let window = NSWindow(contentViewController: hostingController)
         window.title = "GetUp Settings"
         window.styleMask = [.titled, .closable, .resizable]
-        window.setContentSize(NSSize(width: 340, height: 280))
-        window.isReleasedWhenClosed = true // Allow proper cleanup
-        
+        window.setContentSize(NSSize(width: 340, height: 340))
+        window.isReleasedWhenClosed = false // Avoid release-related crashes; we reuse/orderOut.
+
         // Position below the menu bar icon
         if let button = statusItem.button, let buttonWindow = button.window {
             let buttonFrame = buttonWindow.frame
             let windowSize = window.frame.size
-            
+
             // Center horizontally relative to button
             var x = buttonFrame.midX - (windowSize.width / 2)
-            
+
             // Position below the button with a small gap
             let y = buttonFrame.minY - windowSize.height - 5
-            
+
             // Ensure it stays on screen (horizontally)
             if let screen = NSScreen.main {
                 let screenFrame = screen.visibleFrame
@@ -262,14 +347,16 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
                     x = screenFrame.minX + 10
                 }
             }
-            
+
             window.setFrameOrigin(NSPoint(x: x, y: y))
         } else {
             // Fallback to center if button not found
+            print("[DEBUG] Could not find menu bar button, centering settings window")
             window.center()
         }
-        
+
         self.settingsWindow = window
+        print("[DEBUG] Showing settings window")
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
     }
@@ -310,16 +397,34 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
         center.removeAllPendingNotificationRequests()
         center.removeAllDeliveredNotifications()
         print("Timer restarted with new settings.")
-        scheduleNotification(interval: SettingsManager.shared.initialIntervalSeconds, isSnooze: false)
+        pendingAlerts.removeAll()
+
+        let settings = SettingsManager.shared
+
+        if settings.isGetUpEnabled {
+            scheduleReminder(kind: .getUp, interval: settings.initialIntervalSeconds, isSnooze: false)
+        } else {
+            TimerState.shared.clearGetUpTarget()
+        }
+
+        if settings.isTwentyTwentyTwentyEnabled {
+            scheduleReminder(kind: .twentyTwentyTwenty, interval: settings.twentyTwentyTwentyIntervalSeconds, isSnooze: false)
+        } else {
+            TimerState.shared.clearTwentyTarget()
+        }
     }
-    
-    func scheduleNotification(interval: TimeInterval, isSnooze: Bool) {
-        // Update State
+
+    func scheduleReminder(kind: ReminderKind, interval: TimeInterval, isSnooze: Bool) {
         let targetDate = Date().addingTimeInterval(interval)
-        TimerState.shared.updateTarget(date: targetDate, interval: interval)
-        
-        print("Timer started for \(interval) seconds.")
-        
+        switch kind {
+        case .getUp:
+            TimerState.shared.updateGetUpTarget(date: targetDate, interval: interval)
+        case .twentyTwentyTwenty:
+            TimerState.shared.updateTwentyTarget(date: targetDate, interval: interval)
+        }
+
+        print("Timer started for \(interval) seconds. Kind: \(kind)")
+
         // Note: We no longer schedule system notifications (UNNotificationRequest)
         // because we are using the custom persistent AlertWindow.
     }
@@ -333,16 +438,22 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
         switch actionIdentifier {
         case "SNOOZE_ACTION":
             print("Snoozing...")
-            scheduleNotification(interval: SettingsManager.shared.snoozeIntervalSeconds, isSnooze: true)
+            if SettingsManager.shared.isGetUpEnabled {
+                scheduleReminder(kind: .getUp, interval: SettingsManager.shared.snoozeIntervalSeconds, isSnooze: true)
+            }
             
         case "OK_ACTION", UNNotificationDefaultActionIdentifier, UNNotificationDismissActionIdentifier:
             print("Acknowledged. Resetting timer.")
-            scheduleNotification(interval: SettingsManager.shared.initialIntervalSeconds, isSnooze: false)
+            if SettingsManager.shared.isGetUpEnabled {
+                scheduleReminder(kind: .getUp, interval: SettingsManager.shared.initialIntervalSeconds, isSnooze: false)
+            }
             
         default:
             // Handle any other case as a reset (fallback)
             print("Unknown action. Resetting timer.")
-            scheduleNotification(interval: SettingsManager.shared.initialIntervalSeconds, isSnooze: false)
+            if SettingsManager.shared.isGetUpEnabled {
+                scheduleReminder(kind: .getUp, interval: SettingsManager.shared.initialIntervalSeconds, isSnooze: false)
+            }
         }
         
         completionHandler()

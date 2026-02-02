@@ -4,6 +4,9 @@ struct AlertView: View {
     var onSnooze: () -> Void
     var onOK: () -> Void
     var isSnoozeAvailable: Bool
+    var title: String
+    var message: String
+    var snoozeMinutes: Int
     
     var body: some View {
         VStack(spacing: 20) {
@@ -11,18 +14,18 @@ struct AlertView: View {
                 .font(.system(size: 48))
                 .foregroundColor(.blue)
             
-            Text("GET UP!")
+            Text(title)
                 .font(.system(size: 32, weight: .heavy))
                 .foregroundColor(.primary)
             
-            Text("Time to stand up and stretch.")
+            Text(message)
                 .font(.body)
                 .foregroundColor(.secondary)
             
             HStack(spacing: 16) {
                 if isSnoozeAvailable {
                     Button(action: onSnooze) {
-                        Text("Snooze (15m)")
+                        Text("Snooze (\(snoozeMinutes)m)")
                             .fontWeight(.medium)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 8)
