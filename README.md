@@ -23,3 +23,20 @@ A simple macOS menu bar application that reminds you to get up.
 ## Building from Source
 1. Edit files in `Sources/GetUp/`.
 2. Run `./Scripts/bundle_app.sh` to rebuild.
+
+## Windows Version (Cross‑Platform)
+This repo now includes a cross‑platform desktop implementation built with .NET 8 + Avalonia.
+
+- Project: desktop/GetUp.Desktop/
+- Requires: .NET SDK 8.x (`dotnet --version`)
+
+### Run (dev)
+- `cd desktop/GetUp.Desktop`
+- `dotnet run`
+
+### Publish Windows build
+- `cd desktop/GetUp.Desktop`
+- `dotnet publish -c Release -r win-x64 --self-contained true`
+
+The published output will be under:
+- `desktop/GetUp.Desktop/bin/Release/net8.0/win-x64/publish/`
