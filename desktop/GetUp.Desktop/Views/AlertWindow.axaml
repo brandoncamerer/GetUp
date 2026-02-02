@@ -1,0 +1,28 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:vm="using:GetUp.Desktop.ViewModels"
+        mc:Ignorable="d"
+        x:Class="GetUp.Desktop.Views.AlertWindow"
+        x:DataType="vm:AlertViewModel"
+        Width="360" Height="200"
+        CanResize="False"
+        ShowInTaskbar="False"
+        Topmost="True"
+        WindowStartupLocation="CenterScreen"
+        Title="GetUp">
+
+  <Border Padding="20">
+    <StackPanel Spacing="14">
+      <TextBlock Text="GET UP!" FontSize="36" FontWeight="Bold" HorizontalAlignment="Center" />
+      <TextBlock Text="Time to stand and stretch." FontSize="14" HorizontalAlignment="Center" />
+
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="10">
+        <Button Content="Snooze" Command="{Binding SnoozeCommand}" MinWidth="120" />
+        <Button Content="I’m Up" Command="{Binding DismissCommand}" MinWidth="120" />
+      </StackPanel>
+    </StackPanel>
+  </Border>
+
+</Window>
