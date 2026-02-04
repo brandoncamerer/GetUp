@@ -3,9 +3,22 @@
 <plist version="1.0">
 <dict>
 	<key>files</key>
-	<dict/>
+	<dict>
+		<key>Resources/GetUp.icns</key>
+		<data>
+		I72+MwOpjCEydJ5choo8ZvEOYBc=
+		</data>
+	</dict>
 	<key>files2</key>
-	<dict/>
+	<dict>
+		<key>Resources/GetUp.icns</key>
+		<dict>
+			<key>hash2</key>
+			<data>
+			fanyoGGCyW20NPGRBxgBtd2uGRiVgFaM4TKT67om3EI=
+			</data>
+		</dict>
+	</dict>
 	<key>rules</key>
 	<dict>
 		<key>^Resources/</key>
