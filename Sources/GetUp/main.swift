@@ -7,7 +7,7 @@ let currentPid = ProcessInfo.processInfo.processIdentifier
 
 for app in runningApps {
     if app.processIdentifier != currentPid {
-        print("Another instance of GetUp is already running (PID: \(app.processIdentifier)). Terminating this instance.")
+        print("Another instance is already running (PID: \(app.processIdentifier)). Terminating this instance.")
         exit(0)
     }
 }

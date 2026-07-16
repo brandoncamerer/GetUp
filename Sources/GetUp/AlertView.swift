@@ -1,16 +1,13 @@
 import SwiftUI
 
 struct AlertView: View {
-    var onSnooze: () -> Void
     var onOK: () -> Void
-    var isSnoozeAvailable: Bool
     var title: String
     var message: String
-    var snoozeMinutes: Int
     
     var body: some View {
         VStack(spacing: 20) {
-            Image(systemName: "figure.walk")
+            Image(systemName: "eye")
                 .font(.system(size: 48))
                 .foregroundColor(.blue)
             
@@ -23,18 +20,6 @@ struct AlertView: View {
                 .foregroundColor(.secondary)
             
             HStack(spacing: 16) {
-                if isSnoozeAvailable {
-                    Button(action: onSnooze) {
-                        Text("Snooze (\(snoozeMinutes)m)")
-                            .fontWeight(.medium)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 8)
-                            .background(Color.gray.opacity(0.2))
-                            .cornerRadius(6)
-                    }
-                    .buttonStyle(PlainButtonStyle())
-                }
-                
                 Button(action: onOK) {
                     Text("OK")
                         .fontWeight(.bold)
